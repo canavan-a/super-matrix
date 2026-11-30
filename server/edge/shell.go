@@ -57,7 +57,7 @@ var shellTmpl = template.Must(template.New("shell").Parse(`<!doctype html><html 
 <link rel="stylesheet" href="/_supermatrix/assets/xterm.css"><link rel="stylesheet" href="/_supermatrix/assets/shell.css"></head>
 <body><header><span class="brand">Super Matrix</span><span class="host">{{.Host}}</span><span id="status"></span>{{if .SignOut}}<a href="/_supermatrix/logout">Sign out</a>{{end}}</header>
 <div id="term"></div>
-<script src="/_supermatrix/assets/xterm.js"></script><script src="/_supermatrix/assets/addon-fit.js"></script><script src="/_supermatrix/assets/shell.js"></script></body></html>`))
+<script src="/_supermatrix/assets/xterm.js"></script><script src="/_supermatrix/assets/addon-fit.js"></script><script src="/_supermatrix/assets/shell.js?v=2"></script></body></html>`))
 
 func (e *Edge) shellPage(w http.ResponseWriter, ent *registry.Entry, signOut bool) {
 	h := w.Header()
