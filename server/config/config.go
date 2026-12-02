@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -16,6 +17,11 @@ type Config struct {
 	// AdminHost serves the API, the relay endpoint and the web app, e.g.
 	// matrix.example.com.
 	AdminHost string
+	// AdminAliases are more hostnames that serve exactly what AdminHost does
+	// (SUPERMATRIX_ADMIN_ALIASES, comma-separated), e.g. the old admin host
+	// while relays move to a new one. Relays and the app are always told
+	// AdminHost; an alias only keeps old URLs working.
+	AdminAliases []string
 	// BaseDomain, if set, becomes the first wildcard domain (*.BaseDomain)
 	// when the server has none yet. Domains are managed in the app after that.
 	BaseDomain string
@@ -62,6 +68,11 @@ type Config struct {
 	PublicAddr string
 }
 
+// IsAdminHost reports whether host is the admin host or one of its aliases.
+func (c Config) IsAdminHost(host string) bool {
+	return host == c.AdminHost || slices.Contains(c.AdminAliases, host)
+}
+
 func (c Config) TLSOn() bool { return c.TLS != "off" }
 
 // SMTPOn reports whether sign-in codes can be emailed.
@@ -98,6 +109,12 @@ func Load() (Config, error) {
 	c.SMTPPort = port
 	if c.PublicPorts, err = ParsePortSet(os.Getenv("SUPERMATRIX_PUBLIC_PORTS")); err != nil {
 		return c, fmt.Errorf("SUPERMATRIX_PUBLIC_PORTS: %w", err)
+	}
+	for _, h := range strings.Split(os.Getenv("SUPERMATRIX_ADMIN_ALIASES"), ",") {
+		h = strings.ToLower(strings.TrimSpace(h))
+		if h != "" && h != c.AdminHost && !slices.Contains(c.AdminAliases, h) {
+			c.AdminAliases = append(c.AdminAliases, h)
+		}
 	}
 	if c.QUICAddr == "" {
 		c.QUICAddr = c.HTTPSAddr

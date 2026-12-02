@@ -52,7 +52,7 @@ func New(cfg config.Config, allowed func(host string) bool) *Manager {
 // policy refuses any name we don't serve, so a stray SNI or Host can't make
 // us ask Let's Encrypt for certs (and burn the rate limit).
 func (c *Manager) policy(_ context.Context, host string) error {
-	if host == c.cfg.AdminHost || c.allowed(host) {
+	if c.cfg.IsAdminHost(host) || c.allowed(host) {
 		return nil
 	}
 	return errors.New("certs: unknown host")
@@ -70,7 +70,7 @@ func (c *Manager) TLSConfig() *tls.Config {
 func (c *Manager) HTTPHandler() http.Handler {
 	return c.m.HTTPHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := guard.StripPort(r.Host)
-		if host != c.cfg.AdminHost && !c.allowed(host) {
+		if !c.cfg.IsAdminHost(host) && !c.allowed(host) {
 			http.NotFound(w, r)
 			return
 		}

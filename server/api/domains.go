@@ -83,7 +83,7 @@ func (a *API) createDomain(c *gin.Context) {
 	if !a.schemaAllowsCreate(c, collDomains) {
 		return
 	}
-	if !wildcard && name == a.cfg.AdminHost {
+	if !wildcard && a.cfg.IsAdminHost(name) {
 		abort(c, http.StatusBadRequest, name+" is the admin host")
 		return
 	}
