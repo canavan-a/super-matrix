@@ -411,7 +411,7 @@ func (p *planner) domains() {
 			p.fail(path, err)
 			continue
 		}
-		if !wildcard && name == p.a.cfg.AdminHost {
+		if !wildcard && p.a.cfg.IsAdminHost(name) {
 			p.failf(path, "%s is the admin host", name)
 			continue
 		}

@@ -93,6 +93,9 @@ func main() {
 	// then twice a day so expiry dates stay current in the app.
 	warmAll := func() {
 		cm.Warm(cfg.AdminHost)
+		for _, h := range cfg.AdminAliases {
+			cm.Warm(h)
+		}
 		for _, h := range reg.Hosts() {
 			cm.Warm(h)
 		}

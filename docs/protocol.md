@@ -12,6 +12,7 @@ the TLS SNI):
 | Host | What |
 |---|---|
 | `SUPERMATRIX_ADMIN_HOST` | `/health`, `/v1/*` (admin API, relay endpoint, live status), and the web app |
+| each of `SUPERMATRIX_ADMIN_ALIASES` | the same as the admin host; `/v1/info` and relays are still told the admin host |
 | a deployment's host: `<subdomain>.<wildcard domain>` or an exact domain | that deployment |
 | anything else | 404, and no certificate |
 

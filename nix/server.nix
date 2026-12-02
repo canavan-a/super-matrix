@@ -50,6 +50,18 @@ in
       '';
     };
 
+    adminAliases = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      example = [ "old-matrix.example.com" ];
+      description = ''
+        More hostnames that serve exactly what adminHost does, e.g. the old
+        admin host after a rename, so relays and bookmarks still pointed at
+        it keep working while they move. Relays and the app are always told
+        adminHost. Each needs DNS to this machine and gets its own cert.
+      '';
+    };
+
     baseDomain = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
       default = null;
@@ -306,6 +318,8 @@ in
         SUPERMATRIX_TRUST_PROXY = if cfg.trustProxy then "1" else "0";
         SUPERMATRIX_QUIC = if cfg.quic.enable then "on" else "off";
         SUPERMATRIX_QUIC_ADDR = quicAddr;
+      } // lib.optionalAttrs (cfg.adminAliases != [ ]) {
+        SUPERMATRIX_ADMIN_ALIASES = lib.concatStringsSep "," cfg.adminAliases;
       } // lib.optionalAttrs (cfg.baseDomain != null) {
         SUPERMATRIX_BASE_DOMAIN = cfg.baseDomain;
       } // lib.optionalAttrs (publicPortsEnv != "") {

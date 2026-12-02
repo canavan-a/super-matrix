@@ -393,7 +393,7 @@ func (a *API) apply(db *gorm.DB, d *database.Deployment, in deploymentInput, ema
 	switch {
 	case dom.Wildcard && !labelRe.MatchString(d.Subdomain):
 		return inputError("subdomain must be lowercase letters, digits and dashes")
-	case host == a.cfg.AdminHost:
+	case a.cfg.IsAdminHost(host):
 		return inputError("that is the admin host")
 	case d.Protocol != database.ProtocolHTTP && d.Protocol != database.ProtocolHTTPS && d.Protocol != database.ProtocolSSH:
 		return inputError(`protocol must be "http", "https" or "ssh"`)

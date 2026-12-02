@@ -10,10 +10,11 @@ import (
 )
 
 func TestHostPolicy(t *testing.T) {
-	cfg := config.Config{AdminHost: "matrix.example.com", BaseDomain: "example.com", CertDir: t.TempDir()}
+	cfg := config.Config{AdminHost: "matrix.example.com", AdminAliases: []string{"old.example.org"}, BaseDomain: "example.com", CertDir: t.TempDir()}
 	m := New(cfg, func(h string) bool { return h == "app.example.com" })
 	for host, ok := range map[string]bool{
 		"matrix.example.com": true,
+		"old.example.org":    true,
 		"app.example.com":    true,
 		"other.example.com":  false,
 		"evil.test":          false,

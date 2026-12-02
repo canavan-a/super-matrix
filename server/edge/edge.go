@@ -105,7 +105,7 @@ func (e *Edge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// Plain http only ever redirects, so browsers may as well remember.
 		w.Header().Set(hstsHeader, hstsValue)
 	}
-	if host == e.cfg.AdminHost {
+	if e.cfg.IsAdminHost(host) {
 		e.Admin.ServeHTTP(w, r)
 		return
 	}
