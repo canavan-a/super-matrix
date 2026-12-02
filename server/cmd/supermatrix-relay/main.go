@@ -40,10 +40,19 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] != "run" {
 		os.Exit(cli(os.Args[1:]))
 	}
-	run()
+	if isWindowsService() {
+		if err := runService(); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	run(ctx)
 }
 
-func run() {
+// run is the relay itself; it returns once ctx is cancelled.
+func run(ctx context.Context) {
 	_ = godotenv.Load()
 	serverURL := strings.TrimRight(os.Getenv("SUPERMATRIX_SERVER_URL"), "/")
 	if serverURL == "" {
@@ -68,8 +77,6 @@ func run() {
 		log.Fatalf("SUPERMATRIX_TRANSPORT must be auto, quic or websocket (got %q)", transport)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	log.Printf("supermatrix-relay %s → %s", version.Version, serverURL)
 
 	if addr := localAddr(); addr != "off" {
