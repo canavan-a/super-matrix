@@ -1,0 +1,56 @@
+name: Relay release
+
+# Pushing a relay-vX.Y.Z tag builds supermatrix-relay for Linux (amd64, arm64,
+# armv7) and attaches the binaries to a GitHub release of that tag, for
+# machines without Go or Nix: deploy/install.sh relay downloads them when Go
+# isn't there (phones under proot or Termux, small boxes, containers).
+#
+#   git tag relay-v0.2.0 && git push origin relay-v0.2.0
+#
+# The release is never marked latest, so app-v* stays what
+# app/src/appUpdater.ts and /releases/latest see.
+
+on:
+  push:
+    tags: ["relay-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
+      - name: Build
+        working-directory: server
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#relay-v}"
+          mkdir -p ../dist
+          for target in linux/amd64 linux/arm64 linux/arm/7; do
+            IFS=/ read -r os arch arm <<<"$target"
+            name="supermatrix-relay-$os-$arch${arm:+v$arm}"
+            echo "building $name"
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch GOARM=$arm \
+              go build -buildvcs=false -trimpath \
+              -ldflags "-s -w -X main/version.Version=$version" \
+              -o "../dist/$name" ./cmd/supermatrix-relay
+          done
+          cd ../dist && sha256sum supermatrix-relay-* > SHA256SUMS
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" \
+            --notes "Relay ${GITHUB_REF_NAME#relay-v}: \`supermatrix-relay\` for Linux. Install with \`deploy/install.sh relay\` (see the README)." \
+            --latest=false
