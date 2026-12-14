@@ -149,7 +149,7 @@ runs as its own user with systemd hardening, binding 80/443 through
 (`net.core.rmem_max`/`wmem_max`) that quic-go needs to go fast. `supermatrix-admin list` works on the host and
 shows how each relay last connected.
 
-### On any other Linux (systemd)
+### On any other Linux
 
 ```sh
 git clone https://github.com/canavan-a/super-matrix && cd super-matrix
@@ -157,7 +157,7 @@ sudo deploy/install.sh server            # builds; prints a generated root passw
 sudoedit /etc/supermatrix/server.env     # admin host, base domain
 sudo systemctl enable --now supermatrix-server
 
-# on each relay machine
+# on each relay machine (no systemd or no Go: see below)
 sudo deploy/install.sh relay smr_…       # the token from the app
 # sudo deploy/install.sh relay --nix-services   # also the Nix agent, to run Nix services (needs nix)
 sudoedit /etc/supermatrix/relay.env      # SUPERMATRIX_SERVER_URL
@@ -167,6 +167,29 @@ sudo systemctl enable --now supermatrix-relay
 Configuration is environment variables (`deploy/server.env.example` lists
 them); secrets are files passed in with systemd's `LoadCredential`. Re-run
 `install.sh` after `git pull` to upgrade.
+
+### A relay without systemd or Go
+
+A relay also runs where there's no systemd: a phone (Linux under proot, or
+Termux), a container, WSL. `install.sh relay` notices and installs no unit,
+only a `supermatrix-relay-start` script that runs the relay in the
+foreground and starts it again if it stops; it runs while that terminal
+stays open. Without Go it downloads the relay from the newest `relay-v*`
+release (Linux amd64, arm64 or armv7, checked against its `SHA256SUMS`), so
+it needs no checkout either:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/canavan-a/super-matrix/main/deploy/install.sh \
+  | sudo bash -s relay smr_… --server https://matrix.example.com
+supermatrix-relay-start
+```
+
+`--no-systemd` asks for this on a machine with systemd too, `--download`
+downloads even with Go there, and `SUPERMATRIX_RELAY_VERSION=relay-v0.2.0`
+picks a release. Nix services need systemd, so they stay off here. Pushing a
+`relay-vX.Y.Z` tag builds and publishes those binaries
+(`.github/workflows/relay-release.yml`); the release isn't marked latest, so
+the app's updater still finds its `app-v*` releases.
 
 ### In a container / Kubernetes
 
