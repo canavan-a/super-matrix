@@ -3,6 +3,7 @@ package tunnel
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -66,6 +67,17 @@ func (b *BridgeListener) Close() { b.close() }
 // ListenBridge binds l's port and carries what arrives there over streams
 // from open, until Close.
 func ListenBridge(l Listener, open Opener, admit Admit) (*BridgeListener, error) {
+	return ListenBridgeTLS(l, open, admit, nil)
+}
+
+// tlsHandshakeTimeout bounds a TLS bridge's handshake, so a client that
+// connects and goes quiet doesn't hold a slot.
+const tlsHandshakeTimeout = 10 * time.Second
+
+// ListenBridgeTLS is ListenBridge, except that with tlsConf set a TCP
+// bridge terminates TLS: each connection's handshake is done here and the
+// far end gets the plain bytes. tlsConf is ignored for UDP.
+func ListenBridgeTLS(l Listener, open Opener, admit Admit, tlsConf *tls.Config) (*BridgeListener, error) {
 	addr := net.JoinHostPort(l.Host, strconv.Itoa(l.Port))
 	switch l.Protocol {
 	case "tcp":
@@ -73,7 +85,7 @@ func ListenBridge(l Listener, open Opener, admit Admit) (*BridgeListener, error)
 		if err != nil {
 			return nil, err
 		}
-		t := &tcpBridge{ln: ln, open: open, admit: admit, conns: map[net.Conn]struct{}{}}
+		t := &tcpBridge{ln: ln, open: open, admit: admit, tls: tlsConf, conns: map[net.Conn]struct{}{}}
 		go t.serve()
 		return &BridgeListener{close: t.shut, addr: ln.Addr()}, nil
 	case "udp":
@@ -110,6 +122,7 @@ type tcpBridge struct {
 	ln    net.Listener
 	open  Opener
 	admit Admit
+	tls   *tls.Config // nil: pass bytes through as they come
 
 	mu     sync.Mutex
 	conns  map[net.Conn]struct{}
@@ -153,6 +166,20 @@ func (t *tcpBridge) handle(c net.Conn) {
 		t.mu.Unlock()
 	}()
 
+	// conn is what the far end talks to: c itself, or its TLS session.
+	var conn net.Conn = c
+	if t.tls != nil {
+		tc := tls.Server(c, t.tls)
+		ctx, cancel := context.WithTimeout(context.Background(), tlsHandshakeTimeout)
+		err := tc.HandshakeContext(ctx)
+		cancel()
+		if err != nil {
+			c.Close()
+			return
+		}
+		conn = tc
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), openTimeout)
 	st, err := t.open(ctx)
 	cancel()
@@ -160,7 +187,7 @@ func (t *tcpBridge) handle(c net.Conn) {
 		c.Close()
 		return
 	}
-	pipeHalf(c, st)
+	pipeHalf(conn, st)
 }
 
 func (t *tcpBridge) shut() {

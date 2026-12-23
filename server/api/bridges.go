@@ -42,6 +42,9 @@ type bridgeDTO struct {
 	DomainID  string `json:"domainId"`
 	Subdomain string `json:"subdomain"`
 	Host      string `json:"host"`
+	// TLS: the server terminates TLS on the port with a certificate for
+	// Host (public TCP bridges with a DNS name).
+	TLS bool `json:"tls"`
 	// ListenError is why a public bridge's port couldn't be bound.
 	ListenError string      `json:"listenError"`
 	CreatedAt   time.Time   `json:"createdAt"`
@@ -72,6 +75,7 @@ func (a *API) bridgeOut(o *ownIndex, b database.Bridge, groups []string) bridgeD
 	if b.DomainID != nil {
 		out.DomainID, out.Subdomain, out.Host = *b.DomainID, b.Subdomain, b.Host
 	}
+	out.TLS = b.TLS
 	if b.FromRelayID != nil {
 		out.FromRelayID = *b.FromRelayID
 	} else {
@@ -153,6 +157,9 @@ type bridgeInput struct {
 	// Subdomain is the label under a wildcard domain.
 	DomainID  *string `json:"domainId"`
 	Subdomain *string `json:"subdomain"`
+	// TLS (public TCP bridges with a DNS name): terminate TLS on the
+	// server with a Let's Encrypt certificate for the bridge's name.
+	TLS *bool `json:"tls"`
 }
 
 // conflictError is a 409: the bridge clashes with another, or a relay
@@ -223,6 +230,9 @@ func (a *API) applyBridge(db *gorm.DB, b *database.Bridge, in bridgeInput, isNew
 	if in.Subdomain != nil {
 		b.Subdomain = strings.ToLower(strings.TrimSpace(*in.Subdomain))
 	}
+	if in.TLS != nil {
+		b.TLS = *in.TLS
+	}
 	if in.IPAllowlist != nil {
 		joined := strings.Join(*in.IPAllowlist, "\n")
 		if _, err := registry.ParseAllowlist(joined); err != nil {
@@ -266,6 +276,16 @@ func (a *API) applyBridge(db *gorm.DB, b *database.Bridge, in bridgeInput, isNew
 		if err := a.bridgeHost(db, b); err != nil {
 			return err
 		}
+		if b.TLS {
+			switch {
+			case !a.cfg.TLSOn():
+				return inputError("TLS is off on this server, so a bridge can't terminate it")
+			case b.Protocol != database.ProtocolTCP:
+				return inputError("only TCP bridges can terminate TLS")
+			case b.Host == "":
+				return inputError("a bridge that terminates TLS needs a DNS name (a domain) for its certificate")
+			}
+		}
 		switch {
 		case len(a.cfg.PublicPorts) == 0:
 			return inputError("public bridges are off on this server (set SUPERMATRIX_PUBLIC_PORTS)")
@@ -283,6 +303,9 @@ func (a *API) applyBridge(db *gorm.DB, b *database.Bridge, in bridgeInput, isNew
 			return conflictError(fmt.Sprintf("another public bridge already uses %s port %d", b.Protocol, b.ListenPort))
 		}
 	} else {
+		if b.TLS {
+			return inputError("only public bridges can terminate TLS")
+		}
 		// A DNS name only means something for a port on the server.
 		b.DomainID, b.Subdomain, b.Host = nil, "", ""
 		if b.ListenHost == "" {

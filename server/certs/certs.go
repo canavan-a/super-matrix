@@ -65,6 +65,20 @@ func (c *Manager) TLSConfig() *tls.Config {
 	return t
 }
 
+// ForHost is a TLS config that always serves host's certificate, whatever
+// name the client asks for (or none): for a public bridge's port, where
+// the certificate belongs to the bridge rather than to the client's SNI.
+func (c *Manager) ForHost(host string) *tls.Config {
+	return &tls.Config{
+		MinVersion: tls.VersionTLS12,
+		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+			h := *hello
+			h.ServerName = host
+			return c.m.GetCertificate(&h)
+		},
+	}
+}
+
 // HTTPHandler answers HTTP-01 challenges on :80 and sends everything else
 // on known hosts to https.
 func (c *Manager) HTTPHandler() http.Handler {

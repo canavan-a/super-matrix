@@ -308,6 +308,8 @@ export interface Bridge {
   domainId: string;
   subdomain: string;
   host: string;
+  /** public TCP bridges with a DNS name: the server terminates TLS for host; missing from older servers */
+  tls?: boolean;
   /** why a public bridge's port couldn't be bound; "" when it's fine */
   listenError: string;
   createdAt: string;
@@ -334,6 +336,8 @@ export interface BridgeInput {
   /** public bridges: "" for no DNS name */
   domainId?: string;
   subdomain?: string;
+  /** public TCP bridges with a DNS name: terminate TLS on the server */
+  tls?: boolean;
 }
 
 /** A named set of addresses and CIDR ranges that allow lists include by reference. */

@@ -273,6 +273,15 @@ service's own authentication is the only lock. Each public bridge can have an
 IP allow list, and one address can hold at most 32 connections (TCP) or 64
 senders (UDP) on it.
 
+**TLS on a public TCP bridge.** A public TCP bridge with a DNS name can have
+the server terminate TLS on its port (`tls: true`, or **Terminate TLS** in the
+app). The server gets a Let's Encrypt certificate for the name, the same way
+it does for deployments, and renews it; the target gets plain TCP. Clients
+that speak TLS to a raw port (TURNS on 5349, for one) then need no
+certificate on the target. The name has to point at the server, and TLS has
+to be on there (`SUPERMATRIX_TLS=acme`). Whatever the client sends after the
+handshake is passed on as is: there's still no sign-in.
+
 **A TURN server behind a relay** works as a public bridge when every client
 uses relay-only ICE (`iceTransportPolicy: "relay"`) with it. Only 3478 has to
 be public, because media passes between the TURN server's own allocations on

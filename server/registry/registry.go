@@ -6,6 +6,7 @@ package registry
 
 import (
 	"net/netip"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -304,6 +305,25 @@ func (r *Registry) PublicBridges() []*BridgeEntry {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
+}
+
+// TLSBridgeHosts lists the DNS names of the public bridges that terminate
+// TLS, disabled ones included (their certificates stay warm).
+func (r *Registry) TLSBridgeHosts() []string {
+	var out []string
+	for _, b := range r.snap.Load().bridges {
+		if b.TLS && b.Public() && b.Host != "" && !slices.Contains(out, b.Host) {
+			out = append(out, b.Host)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// CertAllowed reports whether the server may get a certificate for host:
+// a deployment's hostname, or a TLS public bridge's DNS name.
+func (r *Registry) CertAllowed(host string) bool {
+	return r.HostAllowed(host) || slices.Contains(r.TLSBridgeHosts(), host)
 }
 
 // HostAllowed reports whether host is a deployment's hostname. Disabled

@@ -54,6 +54,7 @@ const FIELD_LABEL: Record<string, string> = {
   udp_idle_s: 'UDP idle timeout',
   domain: 'domain',
   subdomain: 'subdomain',
+  tls: 'TLS',
   entries: 'entries',
   run: 'how it runs',
   attr: 'output',

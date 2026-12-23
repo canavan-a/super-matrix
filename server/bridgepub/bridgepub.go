@@ -6,6 +6,7 @@ package bridgepub
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"log"
 	"net"
@@ -25,8 +26,9 @@ const (
 )
 
 type active struct {
-	l  tunnel.Listener
-	bl *tunnel.BridgeListener
+	l       tunnel.Listener
+	tlsHost string // the name TLS is terminated for; "" passes bytes through
+	bl      *tunnel.BridgeListener
 
 	mu    sync.Mutex
 	perIP map[netip.Addr]int
@@ -44,8 +46,20 @@ type Manager struct {
 	active map[string]*active
 	health map[string]string
 
+	// Certs gives TLS bridges their certificates; nil (TLS off on the
+	// server) leaves them unbound, with an error in Health.
+	Certs Certs
+
 	// OnChange is called when a bridge's listen status changes.
 	OnChange func()
+}
+
+// Certs is what TLS bridges need from the certificate manager.
+type Certs interface {
+	// ForHost is a TLS config serving host's certificate.
+	ForHost(host string) *tls.Config
+	// Warm gets host's certificate ahead of the first client.
+	Warm(host string)
 }
 
 // New makes a manager that binds public bridges on addr ("" for all
@@ -73,27 +87,45 @@ func (m *Manager) Run(ctx context.Context) {
 // Reconcile opens listeners for new public bridges and closes those of
 // removed, disabled or changed ones.
 func (m *Manager) Reconcile() {
-	want := map[string]tunnel.Listener{}
+	type spec struct {
+		l       tunnel.Listener
+		tlsHost string
+	}
+	want := map[string]spec{}
 	for _, b := range m.reg.PublicBridges() {
 		l := b.Listener()
 		l.Host = m.addr
-		want[b.ID] = l
+		s := spec{l: l}
+		if b.TLS && b.Protocol == "tcp" && b.Host != "" {
+			s.tlsHost = b.Host
+		}
+		want[b.ID] = s
 	}
 	m.mu.Lock()
 	for id, a := range m.active {
-		if w, ok := want[id]; !ok || w != a.l {
+		if w, ok := want[id]; !ok || w.l != a.l || w.tlsHost != a.tlsHost {
 			a.bl.Close()
 			delete(m.active, id)
 		}
 	}
 	health := make(map[string]string, len(want))
-	for id, l := range want {
+	for id, s := range want {
+		l := s.l
 		if _, ok := m.active[id]; ok {
 			health[id] = "ok"
 			continue
 		}
-		a := &active{l: l, perIP: map[netip.Addr]int{}}
-		bl, err := tunnel.ListenBridge(l, m.opener(id), m.admit(id, a))
+		var tlsConf *tls.Config
+		if s.tlsHost != "" {
+			if m.Certs == nil {
+				health[id] = "tls: TLS is off on this server"
+				continue
+			}
+			tlsConf = m.Certs.ForHost(s.tlsHost)
+			m.Certs.Warm(s.tlsHost)
+		}
+		a := &active{l: l, tlsHost: s.tlsHost, perIP: map[netip.Addr]int{}}
+		bl, err := tunnel.ListenBridgeTLS(l, m.opener(id), m.admit(id, a), tlsConf)
 		if err != nil {
 			if m.health[id] != "listen: "+err.Error() {
 				log.Printf("public bridge %s on %s/%d: %v", id, l.Protocol, l.Port, err)
@@ -104,7 +136,11 @@ func (m *Manager) Reconcile() {
 		a.bl = bl
 		m.active[id] = a
 		health[id] = "ok"
-		log.Printf("public bridge %s listening on %s :%d", id, l.Protocol, l.Port)
+		if s.tlsHost != "" {
+			log.Printf("public bridge %s listening on %s :%d (TLS for %s)", id, l.Protocol, l.Port, s.tlsHost)
+		} else {
+			log.Printf("public bridge %s listening on %s :%d", id, l.Protocol, l.Port)
+		}
 	}
 	changed := !sameMap(health, m.health)
 	m.health = health

@@ -90,6 +90,7 @@ describe('bridge form', () => {
       udpIdleS: 300,
       ipAllowlist: [],
       ipGroups: [],
+      tls: false,
     });
   });
 
@@ -119,6 +120,14 @@ describe('bridge form', () => {
     expect([named.domainId, named.subdomain]).toEqual(['dom1', 'turn']);
     const relayOnly = bridgeFormToInput({...f, from: 'a', domainId: 'dom1'});
     expect(relayOnly.domainId).toBeUndefined();
+
+    // TLS only goes out for a public TCP bridge with a DNS name; otherwise
+    // it's sent off, so a bridge that stops qualifying drops it.
+    const tcp = {...f, protocol: 'tcp' as const, domainId: 'dom1', tls: true};
+    expect(bridgeFormToInput(tcp).tls).toBe(true);
+    expect(bridgeFormToInput({...tcp, protocol: 'udp'}).tls).toBe(false);
+    expect(bridgeFormToInput({...tcp, domainId: ''}).tls).toBe(false);
+    expect(bridgeFormToInput({...tcp, from: 'a'}).tls).toBe(false);
 
     // A slug is sent lowercased when given, and left out when blank so the
     // server makes one (or keeps the current one).
