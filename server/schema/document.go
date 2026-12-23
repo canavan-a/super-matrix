@@ -171,6 +171,7 @@ type Bridge struct {
 	// Domain and Subdomain give a public bridge a DNS name.
 	Domain    *string  `json:"domain,omitempty" since:"1" desc:"Public bridges: a domain for its DNS name, e.g. *.example.com."`
 	Subdomain *string  `json:"subdomain,omitempty" since:"1" desc:"Public bridges: the name under a wildcard domain."`
+	TLS       *bool    `json:"tls,omitempty" since:"1" default:"false" desc:"Public TCP bridges with a domain: terminate TLS on the server with a Let's Encrypt certificate for the bridge's name; the target gets plain TCP."`
 	UI        []string `json:"ui,omitempty" desc:"Fields the app manages; a value given for one is only used on create."`
 }
 

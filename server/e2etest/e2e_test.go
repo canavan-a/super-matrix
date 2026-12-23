@@ -40,6 +40,7 @@ type env struct {
 	e2eRelayToken string
 	srv           *api.API
 	edge          *edge.Edge
+	reg           *registry.Registry
 	dir           string
 }
 
@@ -47,6 +48,13 @@ func newEnv(t *testing.T) *env { t.Helper(); return newEnvWith(t, nil) }
 
 // newEnvWith is newEnv with opt adjusting the server's config first.
 func newEnvWith(t *testing.T, opt func(*config.Config)) *env {
+	t.Helper()
+	return newEnvCerts(t, opt, nil)
+}
+
+// newEnvCerts is newEnvWith with certs giving TLS public bridges their
+// certificates.
+func newEnvCerts(t *testing.T, opt func(*config.Config), certs bridgepub.Certs) *env {
 	t.Helper()
 	dir := t.TempDir()
 	cfg := config.Config{
@@ -82,6 +90,7 @@ func newEnvWith(t *testing.T, opt func(*config.Config)) *env {
 	if len(cfg.PublicPorts) > 0 {
 		pm := bridgepub.New(reg, hub, "127.0.0.1")
 		pm.OnChange = a.StatusChanged
+		pm.Certs = certs
 		a.Public = pm
 		ctx, cancel := context.WithCancel(context.Background())
 		t.Cleanup(cancel)
@@ -90,7 +99,7 @@ func newEnvWith(t *testing.T, opt func(*config.Config)) *env {
 	srv := httptest.NewServer(e)
 	t.Cleanup(srv.Close)
 
-	en := &env{t: t, addr: strings.TrimPrefix(srv.URL, "http://"), srv: a, edge: e, dir: dir, client: &http.Client{
+	en := &env{t: t, addr: strings.TrimPrefix(srv.URL, "http://"), srv: a, edge: e, reg: reg, dir: dir, client: &http.Client{
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Timeout:       10 * time.Second,
 	}}

@@ -62,6 +62,8 @@ export interface BridgeForm {
   /** public bridges: the domain for its DNS name ("" for none), and the label under a wildcard one */
   domainId: string;
   subdomain: string;
+  /** public TCP bridges with a DNS name: the server terminates TLS with a certificate for that name */
+  tls: boolean;
 }
 
 export function bridgeFormFrom(b: Bridge | null): BridgeForm {
@@ -81,6 +83,7 @@ export function bridgeFormFrom(b: Bridge | null): BridgeForm {
     ipGroups: b?.ipGroups ?? [],
     domainId: b?.domainId ?? '',
     subdomain: b?.subdomain ?? '',
+    tls: b?.tls ?? false,
   };
 }
 
@@ -110,7 +113,15 @@ export function bridgeFormToInput(f: BridgeForm): BridgeInput {
     ...(pub
       ? {domainId: f.domainId, subdomain: f.subdomain.trim().toLowerCase()}
       : {}),
+    // Sent either way, so a bridge that stops being public TCP with a name
+    // drops TLS rather than being refused.
+    tls: canTerminateTLS(f) && f.tls,
   };
+}
+
+/** Whether the server can terminate TLS on f: a public TCP bridge with a DNS name. */
+export function canTerminateTLS(f: BridgeForm): boolean {
+  return f.from === PUBLIC && f.protocol === 'tcp' && f.domainId !== '';
 }
 
 const IDLE_OPTIONS = [
@@ -372,6 +383,14 @@ export function BridgeScreen({
           {existing?.host && existing.host === publicHost && (
             <DnsCheck id={existing.id} />
           )}
+          {info?.tls && canTerminateTLS(form) && (
+            <ToggleRow
+              label="Terminate TLS"
+              hint={`The server answers TLS on this port with a Let's Encrypt certificate for ${publicHost}, and the target gets plain TCP. For services clients reach over TLS (TURNS, for one) that would otherwise need their own certificate.`}
+              value={form.tls}
+              onChange={v => set({tls: v})}
+            />
+          )}
           <Notice
             kind="info"
             title="Anyone on the internet can reach this port">
@@ -533,7 +552,7 @@ export function bridgeLine(
   relayName: (id: string) => string,
 ): string {
   const client = b.public
-    ? b.publicAddress
+    ? `${b.publicAddress}${b.tls ? ' (TLS)' : ''}`
     : `client ${relayName(b.fromRelayId)} ${b.listenHost || '127.0.0.1'}:${
         b.listenPort
       }`;

@@ -139,6 +139,7 @@ func (n *schemaNames) bridgeItem(b database.Bridge, ipGroups []string) *schema.B
 		ListenPort: ptr(b.ListenPort), ToRelay: ptr(n.relaySlug[b.ToRelayID]),
 		TargetHost: ptr(b.TargetHost), TargetPort: ptr(b.TargetPort), UDPIdleS: ptr(b.UDPIdleS),
 		IPAllowlist: schema.NewList(splitAllowlist(b.IPAllowlist)...), IPGroups: namesOf(ipGroups, n.ipGroup),
+		TLS: ptr(b.TLS),
 	}
 	if b.FromRelayID != nil {
 		item.FromRelay = ptr(n.relaySlug[*b.FromRelayID])

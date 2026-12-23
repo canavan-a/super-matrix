@@ -57,13 +57,22 @@ func main() {
 	e.HostKeySeen = a.SSHHostKeySeen
 	e.Mail = mail.New(cfg)
 	a.AfterChange = e.Changed
+	var pm *bridgepub.Manager
 	if len(cfg.PublicPorts) > 0 {
-		pm := bridgepub.New(reg, hub, cfg.PublicAddr)
+		pm = bridgepub.New(reg, hub, cfg.PublicAddr)
 		pm.OnChange = a.StatusChanged
 		a.Public = pm
+		log.Printf("supermatrix: public bridges may use ports %s", cfg.PublicPorts)
+	}
+	// startPublic binds the public bridges, once TLS bridges can get their
+	// certificates (nil: TLS is off, and they stay unbound).
+	startPublic := func(c bridgepub.Certs) {
+		if pm == nil {
+			return
+		}
+		pm.Certs = c
 		pm.Reconcile()
 		go pm.Run(context.Background())
-		log.Printf("supermatrix: public bridges may use ports %s", cfg.PublicPorts)
 	}
 	if !cfg.SMTPOn() && cfg.TLSOn() {
 		log.Printf("supermatrix: SMTP isn't configured, so email-code deployments can't send codes")
@@ -80,14 +89,16 @@ func main() {
 		if err != nil {
 			log.Fatalf("quic certificate: %v", err)
 		}
+		startPublic(nil)
 		startQUIC(cfg, a, &tls.Config{Certificates: []tls.Certificate{cert}}, tunnel.CertPin(cert.Certificate[0]))
 		log.Printf("supermatrix %s: TLS off, listening on %s (admin host %s)", version.Version, cfg.HTTPAddr, cfg.AdminHost)
 		log.Fatal(srv(cfg.HTTPAddr, e).ListenAndServe())
 	}
 
-	cm := certs.New(cfg, reg.HostAllowed)
+	cm := certs.New(cfg, reg.CertAllowed)
 	cm.OnStatus = a.CertStatus
 	a.Certs = cm
+	startPublic(cm)
 
 	// Warm every host at startup (loads cached certs, issues missing ones),
 	// then twice a day so expiry dates stay current in the app.
@@ -97,6 +108,9 @@ func main() {
 			cm.Warm(h)
 		}
 		for _, h := range reg.Hosts() {
+			cm.Warm(h)
+		}
+		for _, h := range reg.TLSBridgeHosts() {
 			cm.Warm(h)
 		}
 	}

@@ -90,6 +90,10 @@ type Bridge struct {
 	DomainID  *string
 	Subdomain string
 	Host      string
+	// TLS (public TCP bridges with a Host): the server terminates TLS on
+	// the port with a Let's Encrypt certificate for Host, and the target
+	// gets the plain bytes.
+	TLS       bool `gorm:"column:tls"`
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
