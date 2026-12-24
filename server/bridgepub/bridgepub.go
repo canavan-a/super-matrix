@@ -8,9 +8,11 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -44,7 +46,8 @@ type Manager struct {
 
 	mu     sync.Mutex
 	active map[string]*active
-	health map[string]string
+	health map[string]string // by port (PortID)
+	portOf map[string]int    // PortID → port number
 
 	// Certs gives TLS bridges their certificates; nil (TLS off on the
 	// server) leaves them unbound, with an error in Health.
@@ -90,16 +93,20 @@ func (m *Manager) Reconcile() {
 	type spec struct {
 		l       tunnel.Listener
 		tlsHost string
+		bridge  string // the bridge's ID; the key is its port's (PortID)
 	}
+	// One listener per port: a ranged bridge is a block of them.
 	want := map[string]spec{}
 	for _, b := range m.reg.PublicBridges() {
-		l := b.Listener()
-		l.Host = m.addr
-		s := spec{l: l}
-		if b.TLS && b.Protocol == "tcp" && b.Host != "" {
-			s.tlsHost = b.Host
+		for k := 0; k < b.Ports(); k++ {
+			l := b.Listener()
+			l.ID, l.Host, l.Port = b.PortID(k), m.addr, b.ListenPort+k
+			s := spec{l: l, bridge: b.ID}
+			if b.TLS && b.Protocol == "tcp" && b.Host != "" {
+				s.tlsHost = b.Host
+			}
+			want[l.ID] = s
 		}
-		want[b.ID] = s
 	}
 	m.mu.Lock()
 	for id, a := range m.active {
@@ -109,6 +116,10 @@ func (m *Manager) Reconcile() {
 		}
 	}
 	health := make(map[string]string, len(want))
+	m.portOf = make(map[string]int, len(want))
+	for id, s := range want {
+		m.portOf[id] = s.l.Port
+	}
 	for id, s := range want {
 		l := s.l
 		if _, ok := m.active[id]; ok {
@@ -125,7 +136,7 @@ func (m *Manager) Reconcile() {
 			m.Certs.Warm(s.tlsHost)
 		}
 		a := &active{l: l, tlsHost: s.tlsHost, perIP: map[netip.Addr]int{}}
-		bl, err := tunnel.ListenBridgeTLS(l, m.opener(id), m.admit(id, a), tlsConf)
+		bl, err := tunnel.ListenBridgeTLS(l, m.opener(s.bridge, id), m.admit(s.bridge, a), tlsConf)
 		if err != nil {
 			if m.health[id] != "listen: "+err.Error() {
 				log.Printf("public bridge %s on %s/%d: %v", id, l.Protocol, l.Port, err)
@@ -150,13 +161,22 @@ func (m *Manager) Reconcile() {
 	}
 }
 
-// Health is each public bridge's listen status: "ok" or the bind error.
+// Health is each public bridge's listen status: "ok", or the bind error
+// (for a range, the first port that failed, named).
 func (m *Manager) Health() map[string]string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := make(map[string]string, len(m.health))
 	for k, v := range m.health {
-		out[k] = v
+		id, _, ranged := strings.Cut(k, "/")
+		if ranged && v != "ok" {
+			if a := m.portOf[k]; a > 0 {
+				v = fmt.Sprintf("port %d: %s", a, v)
+			}
+		}
+		if cur, seen := out[id]; !seen || (cur == "ok" && v != "ok") {
+			out[id] = v
+		}
 	}
 	return out
 }
@@ -172,13 +192,15 @@ func (m *Manager) closeAll() {
 
 var errGone = errors.New("bridge disabled or deleted")
 
-func (m *Manager) opener(id string) tunnel.Opener {
+// opener opens streams for one port of bridge id: to the far relay's target
+// for that port.
+func (m *Manager) opener(id, port string) tunnel.Opener {
 	return func(ctx context.Context) (net.Conn, error) {
 		b := m.reg.Bridge(id)
 		if b == nil || !b.Enabled || !b.Public() {
 			return nil, errGone
 		}
-		return m.hub.Dial(ctx, b.ToRelayID, id)
+		return m.hub.Dial(ctx, b.ToRelayID, port)
 	}
 }
 

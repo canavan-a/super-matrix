@@ -64,6 +64,8 @@ export interface BridgeForm {
   subdomain: string;
   /** public TCP bridges with a DNS name: the server terminates TLS with a certificate for that name */
   tls: boolean;
+  /** public bridges: how many ports, from the listen and target ports up ("" for one) */
+  portCount: string;
 }
 
 export function bridgeFormFrom(b: Bridge | null): BridgeForm {
@@ -84,6 +86,7 @@ export function bridgeFormFrom(b: Bridge | null): BridgeForm {
     domainId: b?.domainId ?? '',
     subdomain: b?.subdomain ?? '',
     tls: b?.tls ?? false,
+    portCount: b && (b.portCount ?? 1) > 1 ? String(b.portCount) : '',
   };
 }
 
@@ -116,6 +119,8 @@ export function bridgeFormToInput(f: BridgeForm): BridgeInput {
     // Sent either way, so a bridge that stops being public TCP with a name
     // drops TLS rather than being refused.
     tls: canTerminateTLS(f) && f.tls,
+    // Sent either way too, so a bridge made private goes back to one port.
+    portCount: pub ? Math.max(1, Number(f.portCount || 1)) : 1,
   };
 }
 
@@ -335,6 +340,17 @@ export function BridgeScreen({
       />
       {isPublic ? (
         <>
+          <Label spaced>Ports</Label>
+          <Input
+            style={styles.port}
+            mono
+            value={form.portCount}
+            onChangeText={v => set({portCount: v.replace(/[^0-9]/g, '')})}
+            placeholder="1"
+            keyboardType="number-pad"
+            accessibilityLabel="Port count"
+          />
+          <Hint>{portRangeHint(form)}</Hint>
           <Hint>
             Allowed ports: {info?.publicPorts}. Open them in the server's
             firewall too.
@@ -556,9 +572,24 @@ export function bridgeLine(
     : `client ${relayName(b.fromRelayId)} ${b.listenHost || '127.0.0.1'}:${
         b.listenPort
       }`;
-  return `${client} → server ${relayName(b.toRelayId)} ${b.targetHost}:${
-    b.targetPort
-  }`;
+  const n = b.portCount ?? 1;
+  const target =
+    n > 1 ? `${b.targetPort}-${b.targetPort + n - 1}` : `${b.targetPort}`;
+  return `${client} → server ${relayName(b.toRelayId)} ${b.targetHost}:${target}`;
+}
+
+/** What a public bridge's port count means for f, in words. */
+export function portRangeHint(f: BridgeForm): string {
+  const n = Math.max(1, Number(f.portCount || 1));
+  if (n === 1) {
+    return 'One port. Set more to carry a block of ports, like one per call for call audio.';
+  }
+  const lp = Number(f.listenPort || f.targetPort);
+  const tp = Number(f.targetPort || f.listenPort);
+  if (!lp) {
+    return `${n} ports, from the port above up.`;
+  }
+  return `Ports ${lp}-${lp + n - 1} here lead to ${tp}-${tp + n - 1} on the target, in order.`;
 }
 
 /** Relays to pick from; ones that can't serve this kind of bridge are greyed out. */

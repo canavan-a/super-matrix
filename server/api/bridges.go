@@ -45,6 +45,9 @@ type bridgeDTO struct {
 	// TLS: the server terminates TLS on the port with a certificate for
 	// Host (public TCP bridges with a DNS name).
 	TLS bool `json:"tls"`
+	// PortCount (public bridges): how many ports from ListenPort (and
+	// TargetPort) up; 1 for one port.
+	PortCount int `json:"portCount"`
 	// ListenError is why a public bridge's port couldn't be bound.
 	ListenError string      `json:"listenError"`
 	CreatedAt   time.Time   `json:"createdAt"`
@@ -76,6 +79,7 @@ func (a *API) bridgeOut(o *ownIndex, b database.Bridge, groups []string) bridgeD
 		out.DomainID, out.Subdomain, out.Host = *b.DomainID, b.Subdomain, b.Host
 	}
 	out.TLS = b.TLS
+	out.PortCount = b.Ports()
 	if b.FromRelayID != nil {
 		out.FromRelayID = *b.FromRelayID
 	} else {
@@ -84,6 +88,9 @@ func (a *API) bridgeOut(o *ownIndex, b database.Bridge, groups []string) bridgeD
 			host = b.Host
 		}
 		out.PublicAddress = net.JoinHostPort(host, strconv.Itoa(b.ListenPort))
+		if n := b.Ports(); n > 1 {
+			out.PublicAddress += "-" + strconv.Itoa(b.ListenPort+n-1)
+		}
 		if a.Public != nil && b.Enabled {
 			if h := a.Public.Health()[b.ID]; h != "ok" {
 				out.ListenError = h
@@ -160,6 +167,9 @@ type bridgeInput struct {
 	// TLS (public TCP bridges with a DNS name): terminate TLS on the
 	// server with a Let's Encrypt certificate for the bridge's name.
 	TLS *bool `json:"tls"`
+	// PortCount (public bridges): carry this many ports, from ListenPort
+	// and TargetPort up.
+	PortCount *int `json:"portCount"`
 }
 
 // conflictError is a 409: the bridge clashes with another, or a relay
@@ -233,6 +243,12 @@ func (a *API) applyBridge(db *gorm.DB, b *database.Bridge, in bridgeInput, isNew
 	if in.TLS != nil {
 		b.TLS = *in.TLS
 	}
+	if in.PortCount != nil {
+		b.PortCount = *in.PortCount
+	}
+	if b.PortCount == 0 {
+		b.PortCount = 1
+	}
 	if in.IPAllowlist != nil {
 		joined := strings.Join(*in.IPAllowlist, "\n")
 		if _, err := registry.ParseAllowlist(joined); err != nil {
@@ -260,6 +276,10 @@ func (a *API) applyBridge(db *gorm.DB, b *database.Bridge, in bridgeInput, isNew
 		return inputError("target host required")
 	case b.UDPIdleS < 30 || b.UDPIdleS > 86400:
 		return inputError("UDP idle timeout must be 30 s to 24 h")
+	case b.PortCount < 1 || b.PortCount > database.MaxPortCount:
+		return inputError(fmt.Sprintf("port count must be 1-%d", database.MaxPortCount))
+	case b.ListenPort+b.PortCount-1 > 65535 || b.TargetPort+b.PortCount-1 > 65535:
+		return inputError("the port range runs past 65535")
 	}
 
 	to, err := database.First[database.Relay](db.Where("id = ?", b.ToRelayID))
@@ -286,25 +306,38 @@ func (a *API) applyBridge(db *gorm.DB, b *database.Bridge, in bridgeInput, isNew
 				return inputError("a bridge that terminates TLS needs a DNS name (a domain) for its certificate")
 			}
 		}
-		switch {
-		case len(a.cfg.PublicPorts) == 0:
+		if len(a.cfg.PublicPorts) == 0 {
 			return inputError("public bridges are off on this server (set SUPERMATRIX_PUBLIC_PORTS)")
-		case !a.cfg.PublicPorts.Contains(b.ListenPort):
-			return inputError("public bridges can use ports " + a.cfg.PublicPorts.String())
-		case a.cfg.Reserved(b.Protocol, b.ListenPort):
-			return inputError(fmt.Sprintf("%s port %d is the server's own", b.Protocol, b.ListenPort))
 		}
-		var n int64
-		if err := db.Model(&database.Bridge{}).Where("from_relay_id IS NULL AND protocol = ? AND listen_port = ? AND id <> ?",
-			b.Protocol, b.ListenPort, b.ID).Count(&n).Error; err != nil {
+		last := b.ListenPort + b.PortCount - 1
+		for p := b.ListenPort; p <= last; p++ {
+			switch {
+			case !a.cfg.PublicPorts.Contains(p):
+				return inputError(fmt.Sprintf("port %d isn't open to public bridges; they can use ports %s", p, a.cfg.PublicPorts.String()))
+			case a.cfg.Reserved(b.Protocol, p):
+				return inputError(fmt.Sprintf("%s port %d is the server's own", b.Protocol, p))
+			}
+		}
+		// No other public bridge may hold any port of ours (ranges overlap
+		// when each starts before the other ends).
+		var other database.Bridge
+		err := db.Where("from_relay_id IS NULL AND protocol = ? AND id <> ? AND listen_port <= ? AND listen_port + MAX(port_count, 1) - 1 >= ?",
+			b.Protocol, b.ID, last, b.ListenPort).Limit(1).Find(&other).Error
+		if err != nil {
 			return err
 		}
-		if n > 0 {
-			return conflictError(fmt.Sprintf("another public bridge already uses %s port %d", b.Protocol, b.ListenPort))
+		if other.ID != "" {
+			if b.PortCount == 1 {
+				return conflictError(fmt.Sprintf("another public bridge already uses %s port %d", b.Protocol, b.ListenPort))
+			}
+			return conflictError(fmt.Sprintf("%s ports %d-%d overlap public bridge %q", b.Protocol, b.ListenPort, last, other.Name))
 		}
 	} else {
 		if b.TLS {
 			return inputError("only public bridges can terminate TLS")
+		}
+		if b.PortCount != 1 {
+			return inputError("only public bridges can carry a range of ports")
 		}
 		// A DNS name only means something for a port on the server.
 		b.DomainID, b.Subdomain, b.Host = nil, "", ""

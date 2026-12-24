@@ -6,6 +6,7 @@ import (
 	"encoding/base32"
 	"encoding/hex"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -94,12 +95,36 @@ type Bridge struct {
 	// the port with a Let's Encrypt certificate for Host, and the target
 	// gets the plain bytes.
 	TLS       bool `gorm:"column:tls"`
+	// PortCount (public bridges): how many ports, from ListenPort and
+	// TargetPort up; 1 for a single port.
+	PortCount int `gorm:"column:port_count"`
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
 
 // Public reports whether the bridge listens on the server.
 func (b Bridge) Public() bool { return b.FromRelayID == nil }
+
+// MaxPortCount is the most ports one bridge may carry.
+const MaxPortCount = 1000
+
+// Ports is how many ports the bridge carries (at least 1).
+func (b Bridge) Ports() int {
+	if b.PortCount < 1 {
+		return 1
+	}
+	return b.PortCount
+}
+
+// PortID is the ID the k-th port of a bridge goes by on the relay link (its
+// target, and the streams opened to it): the bridge's own ID for a
+// single port, "<id>/<k>" for each port of a range.
+func (b Bridge) PortID(k int) string {
+	if b.Ports() == 1 {
+		return b.ID
+	}
+	return b.ID + "/" + strconv.Itoa(k)
+}
 
 // Auth modes a deployment can sit behind.
 const (

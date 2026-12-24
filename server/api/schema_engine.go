@@ -997,6 +997,7 @@ func (p *planner) bridge(slug, path string, sb *schema.Bridge, def *schema.Bridg
 	}
 	value(fc, "subdomain", sb.Subdomain, ptr(""), &in.Subdomain)
 	value(fc, "tls", sb.TLS, ptr(false), &in.TLS)
+	value(fc, "port_count", sb.PortCount, ptr(1), &in.PortCount)
 	if l := fc.list("ip_allowlist", sb.IPAllowlist, splitAllowlist(b.IPAllowlist), normIPs, path); l != nil {
 		in.IPAllowlist = l
 	}

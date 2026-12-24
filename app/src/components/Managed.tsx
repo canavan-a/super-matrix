@@ -55,6 +55,7 @@ const FIELD_LABEL: Record<string, string> = {
   domain: 'domain',
   subdomain: 'subdomain',
   tls: 'TLS',
+  port_count: 'port count',
   entries: 'entries',
   run: 'how it runs',
   attr: 'output',
