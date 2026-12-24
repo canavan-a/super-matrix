@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -471,6 +472,24 @@ func (h *Hub) Gen(relayID string) uint64 {
 	return 0
 }
 
+// foldPorts copies a relay's health, folding the ports of a ranged bridge
+// ("<id>/<k>") into one entry for the bridge: "ok" if every port is, else
+// the first port's problem.
+func foldPorts(in map[string]string) map[string]string {
+	out := make(map[string]string, len(in))
+	for k, v := range in {
+		id, port, ranged := strings.Cut(k, "/")
+		if !ranged || port == "" || strings.Trim(port, "0123456789") != "" {
+			out[k] = v
+			continue
+		}
+		if cur, seen := out[id]; !seen || (cur == "ok" && v != "ok") {
+			out[id] = v
+		}
+	}
+	return out
+}
+
 // State is a snapshot of every connected relay.
 func (h *Hub) State() map[string]RelayState {
 	h.mu.Lock()
@@ -483,10 +502,7 @@ func (h *Hub) State() map[string]RelayState {
 	for _, s := range ss {
 		st := s.link.Stats()
 		s.stateMu.Lock()
-		health := make(map[string]string, len(s.health))
-		for k, v := range s.health {
-			health[k] = v
-		}
+		health := foldPorts(s.health)
 		rs := RelayState{
 			Online: true, ConnectedAt: s.connectedAt, Remote: s.remote,
 			Version: s.hello.Version, Hostname: s.hello.Hostname, Health: health,

@@ -85,8 +85,10 @@ Bridges: `name` (the slug), `protocol` (`tcp`), `enabled` (`true`), `public`
 (`127.0.0.1`), `listen_port` (required), `to_relay` (required),
 `target_host` (required), `target_port` (the listen port), `udp_idle_s`
 (300), and for public bridges `ip_allowlist`, `ip_groups`, `domain`,
-`subdomain` and `tls` (`false`; public TCP bridges with a domain: the server
-terminates TLS with a Let's Encrypt certificate for the bridge's name).
+`subdomain`, `tls` (`false`; public TCP bridges with a domain: the server
+terminates TLS with a Let's Encrypt certificate for the bridge's name) and
+`port_count` (`1`; up to 1000: carry a block of ports, where port N leads to
+`target_port + (N - listen_port)`).
 
 Passwords are only ever bcrypt hashes (`htpasswd -nbBC 10 "" 'secret' | cut
 -d: -f2`); there is no way to put a plain password in a document.

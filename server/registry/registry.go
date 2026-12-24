@@ -264,9 +264,12 @@ func (r *Registry) Reload() error {
 		if !b.Enabled {
 			continue
 		}
-		s.byRelay[b.ToRelayID] = append(s.byRelay[b.ToRelayID], tunnel.Target{
-			ID: b.ID, Protocol: b.Protocol, Host: b.TargetHost, Port: b.TargetPort, IdleS: b.UDPIdleS,
-		})
+		// A range is one target per port, so relays need nothing new.
+		for k := 0; k < b.Ports(); k++ {
+			s.byRelay[b.ToRelayID] = append(s.byRelay[b.ToRelayID], tunnel.Target{
+				ID: b.PortID(k), Protocol: b.Protocol, Host: b.TargetHost, Port: b.TargetPort + k, IdleS: b.UDPIdleS,
+			})
+		}
 		if b.FromRelayID != nil {
 			s.listens[*b.FromRelayID] = append(s.listens[*b.FromRelayID], be.Listener())
 		}

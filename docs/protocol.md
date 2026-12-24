@@ -372,7 +372,11 @@ them again when a hello changes that.
 **The far end** (relay B) gets the bridge as an ordinary target,
 `{"id":"<bridge id>","protocol":"tcp"|"udp","host","port","idleS"}`, and
 serves it on a data stream like any deployment. So it still only dials what
-the server assigned it. `tcp` is a byte pipe. Health is a TCP connect for
+the server assigned it. `tcp` is a byte pipe. A public bridge with a range of ports
+(`portCount` > 1) is one target per port, with IDs `<bridge id>/<k>` for k = 0,
+1, … and port `targetPort + k`; the server opens each port's streams with
+that ID, and folds the relay's health for them back into the bridge's ID in
+`/v1/status`. Health is a TCP connect for
 `tcp`, and always `"ok"` for `udp`, which has nothing to connect to.
 
 **The listening end** (relay A) gets `{"type":"listeners","listeners":[…]}`,

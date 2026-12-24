@@ -172,6 +172,7 @@ type Bridge struct {
 	Domain    *string  `json:"domain,omitempty" since:"1" desc:"Public bridges: a domain for its DNS name, e.g. *.example.com."`
 	Subdomain *string  `json:"subdomain,omitempty" since:"1" desc:"Public bridges: the name under a wildcard domain."`
 	TLS       *bool    `json:"tls,omitempty" since:"1" default:"false" desc:"Public TCP bridges with a domain: terminate TLS on the server with a Let's Encrypt certificate for the bridge's name; the target gets plain TCP."`
+	PortCount *int     `json:"port_count,omitempty" since:"1" min:"1" max:"1000" default:"1" desc:"Public bridges: carry this many ports, from listen_port and target_port up (port N leads to target_port + (N - listen_port))."`
 	UI        []string `json:"ui,omitempty" desc:"Fields the app manages; a value given for one is only used on create."`
 }
 

@@ -3,6 +3,7 @@ import {
   bridgeFormFrom,
   bridgeFormToInput,
   bridgeLine,
+  portRangeHint,
   PUBLIC,
 } from '../src/screens/BridgeScreen';
 import {bridgesOf} from '../src/screens/HomeScreen';
@@ -91,7 +92,43 @@ describe('bridge form', () => {
       ipAllowlist: [],
       ipGroups: [],
       tls: false,
+      portCount: 1,
     });
+  });
+
+  it('sends a port count only for public bridges', () => {
+    const f = bridgeFormFrom(pg);
+    expect(
+      bridgeFormToInput({...f, from: PUBLIC, portCount: '10'}).portCount,
+    ).toBe(10);
+    expect(
+      bridgeFormToInput({...f, from: PUBLIC, portCount: ''}).portCount,
+    ).toBe(1);
+    expect(bridgeFormToInput({...f, portCount: '10'}).portCount).toBe(1);
+    expect(
+      portRangeHint({
+        ...f,
+        from: PUBLIC,
+        listenPort: '10000',
+        targetPort: '20000',
+        portCount: '10',
+      }),
+    ).toBe(
+      'Ports 10000-10009 here lead to 20000-20009 on the target, in order.',
+    );
+    // A ranged bridge reads back with its count, and lists its range.
+    const ranged = {
+      ...pg,
+      public: true,
+      fromRelayId: '',
+      publicAddress: 'vps.example.com:10000-10009',
+      portCount: 10,
+      targetPort: 20000,
+    };
+    expect(bridgeFormFrom(ranged).portCount).toBe('10');
+    expect(bridgeLine(ranged, id => id)).toBe(
+      'vps.example.com:10000-10009 → server b 127.0.0.1:20000-20009',
+    );
   });
 
   it('sends a public bridge without a from relay, with its allow list', () => {

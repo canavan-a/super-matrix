@@ -273,6 +273,16 @@ service's own authentication is the only lock. Each public bridge can have an
 IP allow list, and one address can hold at most 32 connections (TCP) or 64
 senders (UDP) on it.
 
+**A range of ports on one public bridge.** Set **Ports** (`portCount`, or
+`port_count` in a schema document) to carry a block: listen port 10000 with 19
+ports serves 10000-10018 on the server, and port N leads to the target port
+plus (N - 10000) on the relay's side, so 10000-10018 can lead to
+127.0.0.1:20000-20018. It's for things that use a port per session, like call
+audio (RTP) or a game server per match. Every port must be allowed in
+`SUPERMATRIX_PUBLIC_PORTS`, and no two public bridges of the same protocol may
+overlap. The relay gets one target per port, so any relay with bridges works;
+its health shows as one entry for the bridge.
+
 **TLS on a public TCP bridge.** A public TCP bridge with a DNS name can have
 the server terminate TLS on its port (`tls: true`, or **Terminate TLS** in the
 app). The server gets a Let's Encrypt certificate for the name, the same way
