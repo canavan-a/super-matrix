@@ -66,6 +66,25 @@ type Config struct {
 	PublicPorts PortSet
 	// PublicAddr is the address public bridges bind (default: all).
 	PublicAddr string
+	// MaxSchemaMB is the biggest schema document plan and apply take, in MB
+	// (SUPERMATRIX_MAX_SCHEMA_MB); 0 means DefaultMaxSchemaMB.
+	MaxSchemaMB int
+}
+
+// The schema document holds every Nix service's files, so it grows with
+// them. MaxMaxSchemaMB keeps it well under what one control message to a
+// relay may carry (tunnel.MaxControlLine).
+const (
+	DefaultMaxSchemaMB = 16
+	MaxMaxSchemaMB     = 24
+)
+
+// SchemaMB is MaxSchemaMB with its default.
+func (c Config) SchemaMB() int {
+	if c.MaxSchemaMB == 0 {
+		return DefaultMaxSchemaMB
+	}
+	return c.MaxSchemaMB
 }
 
 // IsAdminHost reports whether host is the admin host or one of its aliases.
@@ -107,6 +126,10 @@ func Load() (Config, error) {
 		return c, errors.New("SUPERMATRIX_SMTP_PORT must be a port number")
 	}
 	c.SMTPPort = port
+	c.MaxSchemaMB, err = strconv.Atoi(getEnv("SUPERMATRIX_MAX_SCHEMA_MB", strconv.Itoa(DefaultMaxSchemaMB)))
+	if err != nil || c.MaxSchemaMB < 1 || c.MaxSchemaMB > MaxMaxSchemaMB {
+		return c, fmt.Errorf("SUPERMATRIX_MAX_SCHEMA_MB must be a whole number from 1 to %d", MaxMaxSchemaMB)
+	}
 	if c.PublicPorts, err = ParsePortSet(os.Getenv("SUPERMATRIX_PUBLIC_PORTS")); err != nil {
 		return c, fmt.Errorf("SUPERMATRIX_PUBLIC_PORTS: %w", err)
 	}
