@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -16,9 +17,6 @@ import (
 	"main/schema"
 )
 
-// maxSchemaBytes bounds a schema document.
-const maxSchemaBytes = 4 << 20
-
 var errRollback = errors.New("plan only")
 
 func docHash(raw []byte) string {
@@ -27,11 +25,15 @@ func docHash(raw []byte) string {
 }
 
 // readDocument reads and parses the request's document; on failure it
-// answers 400 with the problems.
-func readDocument(c *gin.Context) ([]byte, *schema.Document, bool) {
-	raw, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, maxSchemaBytes))
+// answers 400 with the problems, or 413 when it's over the configured size.
+func (a *API) readDocument(c *gin.Context) ([]byte, *schema.Document, bool) {
+	raw, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, int64(a.cfg.SchemaMB())<<20))
+	if tooBig := (*http.MaxBytesError)(nil); errors.As(err, &tooBig) {
+		abort(c, http.StatusRequestEntityTooLarge, fmt.Sprintf("the document is too big (at most %d MB; SUPERMATRIX_MAX_SCHEMA_MB raises it)", a.cfg.SchemaMB()))
+		return nil, nil, false
+	}
 	if err != nil {
-		abort(c, http.StatusRequestEntityTooLarge, "the document is too big (at most 4 MB)")
+		abort(c, http.StatusBadRequest, "couldn't read the document")
 		return nil, nil, false
 	}
 	doc, err := schema.Parse(raw)
@@ -114,7 +116,7 @@ func (a *API) planIn(raw []byte, doc *schema.Document) (*schemaPlanOut, schema.E
 
 // schemaPlan shows what applying the posted document would do.
 func (a *API) schemaPlan(c *gin.Context) {
-	raw, doc, ok := readDocument(c)
+	raw, doc, ok := a.readDocument(c)
 	if !ok {
 		return
 	}
@@ -134,7 +136,7 @@ func (a *API) schemaPlan(c *gin.Context) {
 // hash (X-Plan-Hash or ?planHash=) it applies only if the plan is still
 // the same: a 409 with the new plan otherwise.
 func (a *API) schemaApply(c *gin.Context) {
-	raw, doc, ok := readDocument(c)
+	raw, doc, ok := a.readDocument(c)
 	if !ok {
 		return
 	}

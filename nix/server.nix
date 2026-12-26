@@ -149,6 +149,15 @@ in
       '';
     };
 
+    maxSchemaMB = lib.mkOption {
+      type = lib.types.ints.between 1 24;
+      default = 16;
+      description = ''
+        The biggest schema document the server takes, in MB. The document
+        holds every Nix service's files, so it grows with them.
+      '';
+    };
+
     openFirewall = lib.mkOption {
       type = lib.types.bool;
       default = true;
@@ -318,6 +327,7 @@ in
         SUPERMATRIX_TRUST_PROXY = if cfg.trustProxy then "1" else "0";
         SUPERMATRIX_QUIC = if cfg.quic.enable then "on" else "off";
         SUPERMATRIX_QUIC_ADDR = quicAddr;
+        SUPERMATRIX_MAX_SCHEMA_MB = toString cfg.maxSchemaMB;
       } // lib.optionalAttrs (cfg.adminAliases != [ ]) {
         SUPERMATRIX_ADMIN_ALIASES = lib.concatStringsSep "," cfg.adminAliases;
       } // lib.optionalAttrs (cfg.baseDomain != null) {

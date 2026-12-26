@@ -291,6 +291,10 @@ A document without file references can also go straight to the API, e.g.
 Bearer $SUPERMATRIX_TOKEN" -H "Content-Type: application/yaml" --data-binary
 @supermatrix.yaml` (and `/v1/schema/apply`).
 
+The document may be up to 16 MB with every Nix service's files in it; a
+bigger one gets a 413. `SUPERMATRIX_MAX_SCHEMA_MB` (`maxSchemaMB` in the
+NixOS module) sets it, from 1 to 24.
+
 ## Versions
 
 Every document starts with `version: N`. A server reads a range of versions
